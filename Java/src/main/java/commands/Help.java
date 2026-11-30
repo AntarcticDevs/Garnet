@@ -19,7 +19,6 @@ import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionE
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
-import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
 import net.dv8tion.jda.api.utils.messages.MessageEditBuilder;
 
 import java.awt.Color;
@@ -154,12 +153,14 @@ public class Help extends ListenerAdapter implements Command {
         if (!event.getName().equals("help")) {
             return;
         }
-        event.reply(new MessageCreateBuilder()
-                        .useComponentsV2()
-                        .addComponents(build(event.getJDA(), OVERVIEW))
-                        .build())
-                .setEphemeral(true)
-                .queue();
+
+        event.deferReply(true).queue(hook -> {
+            hook.editOriginal(new MessageEditBuilder()
+                            .useComponentsV2()
+                            .setComponents(build(event.getJDA(), OVERVIEW))
+                            .build())
+                    .queue();
+        });
     }
 
     @Override
