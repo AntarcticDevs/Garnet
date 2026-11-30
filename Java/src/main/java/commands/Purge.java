@@ -1,3 +1,6 @@
+// MUST ADD DM NOTIFICATIONS
+
+
 package commands;
 
 import logging.LogCategory;

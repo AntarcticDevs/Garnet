@@ -20,6 +20,13 @@
         </dependency>
 
         <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+
+        <dependency>
             <groupId>org.javacord</groupId>
             <artifactId>javacord-api</artifactId>
             <version>3.8.0</version>
