@@ -1,11 +1,16 @@
+
 package commands;
 
 import logging.LogCategory;
 import logging.LogService;
 import utils.Log;
+import config.ConfigManager;
+
 import java.awt.Color;
+
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
+import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.DefaultMemberPermissions;
@@ -14,11 +19,11 @@ import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.EmbedBuilder;
+
 import org.jspecify.annotations.Nullable;
 
-import config.ConfigManager;
-
 public class Kick extends ListenerAdapter implements Command {
+
         @Override
         public CommandData getCommandData() {
                 return Commands.slash("kick", "Kick a member from this server")
@@ -30,7 +35,7 @@ public class Kick extends ListenerAdapter implements Command {
                                 .setDefaultPermissions(DefaultMemberPermissions.enabledFor(Permission.KICK_MEMBERS));
         }
 
-        private void notifyUser(Member member, String title, String text, @Nullable String reason) {
+        private void notifyUser(User user, String title, String text, @Nullable String reason) {
                 EmbedBuilder embed = new EmbedBuilder()
                                 .setTitle(title)
                                 .setDescription(text)
@@ -45,7 +50,7 @@ public class Kick extends ListenerAdapter implements Command {
                         embed.setFooter(botName);
                 }
 
-                member.getUser().openPrivateChannel()
+                user.openPrivateChannel()
                                 .flatMap(channel -> channel.sendMessageEmbeds(embed.build()))
                                 .queue(
                                                 message -> System.out.println("DM sent successfully!"),
@@ -88,7 +93,8 @@ public class Kick extends ListenerAdapter implements Command {
                         return;
                 }
 
-                if (target.equals(event.getMember()) || target.equals(event.getGuild().getSelfMember())
+                if (target.equals(event.getMember())
+                                || target.equals(event.getGuild().getSelfMember())
                                 || !event.getMember().canInteract(target)
                                 || !event.getGuild().getSelfMember().canInteract(target)) {
                         event.reply("I can't kick that member because they are you, the bot, or have a higher role.")
@@ -101,23 +107,24 @@ public class Kick extends ListenerAdapter implements Command {
                                 ? "No reason provided"
                                 : event.getOption("reason").getAsString();
 
+                User user = target.getUser();
+
                 event.deferReply(true).queue(hook -> target.kick().reason(reason).queue(
                                 ignored -> {
                                         notifyUser(
-                                                        target,
+                                                        user,
                                                         "Kicked",
                                                         "You have been kicked from **" + event.getGuild().getName()
                                                                         + "**",
                                                         reason);
 
-                                        hook.sendMessage("Kicked " + target.getUser().getAsMention() + ".").queue();
+                                        hook.sendMessage("Kicked " + user.getAsMention() + ".").queue();
 
                                         LogService.send(event.getGuild(), LogCategory.MODERATION,
                                                         LogService.embed("Member kicked", LogService.RED)
-                                                                        .setDescription(target.getUser().getAsMention()
-                                                                                        + " ("
-                                                                                        + target.getUser().getName()
-                                                                                        + ", `" + target.getId() + "`)")
+                                                                        .setDescription(user.getAsMention()
+                                                                                        + " (" + user.getName()
+                                                                                        + ", `" + user.getId() + "`)")
                                                                         .addField("Moderator",
                                                                                         event.getUser().getAsMention(),
                                                                                         true)
@@ -129,6 +136,5 @@ public class Kick extends ListenerAdapter implements Command {
                                                         "I couldn't kick that member. Check my permissions and role hierarchy.")
                                                         .queue();
                                 }));
-
         }
 }

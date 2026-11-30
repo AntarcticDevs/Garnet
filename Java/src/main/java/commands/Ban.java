@@ -1,9 +1,11 @@
+
 package commands;
 
 import utils.Log;
 import config.ConfigManager;
 import logging.LogCategory;
 import logging.LogService;
+
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
@@ -15,10 +17,14 @@ import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.EmbedBuilder;
+
 import org.jspecify.annotations.Nullable;
+
 import java.awt.Color;
+import java.util.concurrent.TimeUnit;
 
 public class Ban extends ListenerAdapter implements Command {
+
         @Override
         public CommandData getCommandData() {
                 return Commands.slash("ban", "Ban a user from this server")
@@ -29,7 +35,7 @@ public class Ban extends ListenerAdapter implements Command {
                                 .setDefaultPermissions(DefaultMemberPermissions.enabledFor(Permission.BAN_MEMBERS));
         }
 
-        private void notifyUser(Member member, String title, String text, @Nullable String reason) {
+        private void notifyUser(User user, String title, String text, @Nullable String reason) {
                 EmbedBuilder embed = new EmbedBuilder()
                                 .setTitle(title)
                                 .setDescription(text)
@@ -44,7 +50,7 @@ public class Ban extends ListenerAdapter implements Command {
                         embed.setFooter(botName);
                 }
 
-                member.getUser().openPrivateChannel()
+                user.openPrivateChannel()
                                 .flatMap(channel -> channel.sendMessageEmbeds(embed.build()))
                                 .queue(
                                                 message -> System.out.println("DM sent successfully!"),
@@ -81,6 +87,7 @@ public class Ban extends ListenerAdapter implements Command {
 
                 User user = event.getOption("user").getAsUser();
                 Member targetMember = event.getGuild().getMember(user);
+
                 if (user.equals(event.getJDA().getSelfUser())
                                 || user.equals(event.getUser())
                                 || (targetMember != null && !event.getMember().canInteract(targetMember))
@@ -96,33 +103,43 @@ public class Ban extends ListenerAdapter implements Command {
                                 ? "No reason provided"
                                 : event.getOption("reason").getAsString();
 
-                event.deferReply(true).queue(hook -> event.getGuild().ban(user, 0, java.util.concurrent.TimeUnit.SECONDS).reason(reason).queue(
-                                ignored -> {
-                                        notifyUser(
-                                                        targetMember,
-                                                        "Banned",
-                                                        "You have been banned from **" + event.getGuild().getName()
-                                                                        + "**",
-                                                        reason);
+                event.deferReply(true).queue(hook -> event.getGuild()
+                                .ban(user, 0, TimeUnit.SECONDS)
+                                .reason(reason)
+                                .queue(
+                                                ignored -> {
+                                                        notifyUser(
+                                                                        user,
+                                                                        "Banned",
+                                                                        "You have been banned from **"
+                                                                                        + event.getGuild().getName()
+                                                                                        + "**",
+                                                                        reason);
 
-                                        hook.sendMessage("Banned " + targetMember.getUser().getAsMention() + ".").queue();
+                                                        hook.sendMessage("Banned " + user.getAsMention() + ".").queue();
 
-                                        LogService.send(event.getGuild(), LogCategory.MODERATION,
-                                                        LogService.embed("Member banned", LogService.RED)
-                                                                        .setDescription(targetMember.getUser().getAsMention()
-                                                                                        + " ("
-                                                                                        + targetMember.getUser().getName()
-                                                                                        + ", `" + targetMember.getId() + "`)")
-                                                                        .addField("Moderator",
-                                                                                        event.getUser().getAsMention(),
-                                                                                        true)
-                                                                        .addField("Reason", reason, false));
-                                },
-                                error -> {
-                                        Log.error("Kick.onSlashCommandInteraction failed", error);
-                                        hook.sendMessage(
-                                                        "I couldn't kick that member. Check my permissions and role hierarchy.")
-                                                        .queue();
-                                }));
+                                                        LogService.send(event.getGuild(), LogCategory.MODERATION,
+                                                                        LogService.embed("Member banned",
+                                                                                        LogService.RED)
+                                                                                        .setDescription(user
+                                                                                                        .getAsMention()
+                                                                                                        + " ("
+                                                                                                        + user.getName()
+                                                                                                        + ", `"
+                                                                                                        + user.getId()
+                                                                                                        + "`)")
+                                                                                        .addField("Moderator", event
+                                                                                                        .getUser()
+                                                                                                        .getAsMention(),
+                                                                                                        true)
+                                                                                        .addField("Reason", reason,
+                                                                                                        false));
+                                                },
+                                                error -> {
+                                                        Log.error("Ban.onSlashCommandInteraction failed", error);
+                                                        hook.sendMessage(
+                                                                        "I couldn't ban that user. Check my permissions and role hierarchy.")
+                                                                        .queue();
+                                                }));
         }
 }
