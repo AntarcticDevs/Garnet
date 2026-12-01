@@ -77,39 +77,6 @@ public class DMsAnnouncement extends ListenerAdapter implements Command {
         OptionMapping messageOption = event.getOption("message");
         String message = messageOption == null ? null : messageOption.getAsString();
         OptionMapping embedOption = event.getOption("embed");
-        final EmbedBuilder embed;
-        if (embedOption == null) {
-            embed = null;
-        } else {
-            try {
-                EmbedBuilder loadedEmbed = EmbedManager.loadEmbed(
-                        event.getGuild(),
-                        target,
-                        embedOption.getAsString()
-                );
-                if (loadedEmbed == null) {
-                    event.reply("That saved embed could not be found.")
-                            .setEphemeral(true)
-                            .queue();
-                    return;
-                }
-                embed = loadedEmbed;
-            } catch (SQLException exception) {
-                Log.error("DMsAnnouncement.onSlashCommandInteraction failed to load embed", exception);
-                event.reply("The saved embed could not be loaded.")
-                        .setEphemeral(true)
-                        .queue();
-                return;
-            }
-        }
-
-        if ((message == null || message.isBlank()) && embed == null) {
-            event.reply("Provide a message, a saved embed, or both.")
-                    .setEphemeral(true)
-                    .queue();
-            return;
-        }
-
         if (message != null && message.length() > Message.MAX_CONTENT_LENGTH) {
             event.reply("The message cannot be longer than " + Message.MAX_CONTENT_LENGTH + " characters.")
                     .setEphemeral(true)
@@ -124,17 +91,50 @@ public class DMsAnnouncement extends ListenerAdapter implements Command {
             return;
         }
 
-        if (embed != null && embed.isEmpty()) {
-            event.reply("That saved embed is empty. Edit it before sending.")
-                    .setEphemeral(true)
+        event.deferReply(true).queue(hook -> processAnnouncement(
+                target,
+                message,
+                embedOption,
+                event.getGuild(),
+                hook
+        ));
+    }
+
+    private void processAnnouncement(Member target, @Nullable String message,
+                                     @Nullable OptionMapping embedOption, Guild guild,
+                                     InteractionHook hook) {
+        EmbedBuilder embed = null;
+        if (embedOption != null) {
+            try {
+                embed = EmbedManager.loadEmbed(guild, target, embedOption.getAsString());
+            } catch (SQLException exception) {
+                Log.error("DMsAnnouncement.processAnnouncement failed to load embed", exception);
+                hook.editOriginal("The saved embed could not be loaded.")
+                        .queue();
+                return;
+            }
+
+            if (embed == null) {
+                hook.editOriginal("That saved embed could not be found.")
+                        .queue();
+                return;
+            }
+
+            if (embed.isEmpty()) {
+                hook.editOriginal("That saved embed is empty. Edit it before sending.")
+                        .queue();
+                return;
+            }
+        }
+
+        if ((message == null || message.isBlank()) && embed == null) {
+            hook.editOriginal("Provide a message, a saved embed, or both.")
                     .queue();
             return;
         }
 
-        event.deferReply(true).queue(hook -> sendDM(target, message, embed, event.getGuild(), hook));
+        sendDM(target, message, embed, guild, hook);
     }
-
-
 
     private void sendDM(Member member, @Nullable String message, @Nullable EmbedBuilder embed,
                         Guild guild, InteractionHook hook) {

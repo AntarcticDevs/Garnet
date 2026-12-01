@@ -27,7 +27,7 @@ moderation, role panels, reaction roles, leave of absence, embeds and a welcomer
 
 ## Requirements
 
-- **Java 25 or newer** to run it (`java -version`)
+- **Java 21 or newer** to run it (`java -version`)
 - **Maven** and a JDK to build it yourself, or a ready-made `main.jar`
 - A Discord application with a bot user: <https://discord.com/developers/applications>
 
@@ -296,5 +296,5 @@ cd GarnetDiscord
 mvn package
 ```
 
-Java 25, JDA 6.7.0, SQLite (`sqlite-jdbc`), SnakeYAML and Gson. To add a feature, add a constant to
+Java 21 or newer, JDA 6.7.0, SQLite (`sqlite-jdbc`), SnakeYAML and Gson. Java 25 is used for development. To add a feature, add a constant to
 `modules/BotModule.java` with the listeners it needs and a line to the `modules:` section in `ConfigManager`.
