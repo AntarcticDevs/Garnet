@@ -151,14 +151,12 @@ public class DMsAnnouncement extends ListenerAdapter implements Command {
                     }
                     if (embed != null) {
                         if (sendAction == null) {
-                            sendAction = channel.sendMessageEmbeds(embed.build())
-                                    .setComponents(ActionRow.of(button));
+                            sendAction = channel.sendMessageEmbeds(embed.build());
                         } else {
-                            sendAction = sendAction.setEmbeds(embed.build())
-                                    .setComponents(ActionRow.of(button));
+                            sendAction = sendAction.setEmbeds(embed.build());
                         }
                     }
-                    return sendAction;
+                    return sendAction == null ? null : sendAction.setComponents(ActionRow.of(button));
                 })
                 .queue(
                         ignored -> {
