@@ -8,6 +8,7 @@ from discord.ext import commands
 import utils.consoleLogger
 from config import configManager
 from config import modules
+from database import Database
 
 from pathlib import Path
 
@@ -64,6 +65,7 @@ class Garnet(commands.Bot):
         )
 
     async def setup_hook(self):
+        Database.initialize()
         await self.load_extension("cogs.help")  # always on
 
 
