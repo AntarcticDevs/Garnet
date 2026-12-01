@@ -105,7 +105,9 @@ public class Help extends ListenerAdapter implements Command {
                     "Build and send custom embeds, set the rules",
                     """
                     `/embed create`, `edit`, `send`, `delete` Build embeds, save them and post them anywhere.
-                    `/rules select` Pick up to five saved embeds as this server's rules."""),
+                    `/rules select` Pick up to five saved embeds as this server's rules.
+                    `/dm user [message] [embed]` Privately message one member. `/dm-announcement [message] [embed]`
+                    Privately message every non-bot member. *Both need Manage Server.*"""),
             new Page(BotModule.LOA, "loa", "🏖️", "Leave of absence",
                     "Members request leave, staff approve or deny",
                     """

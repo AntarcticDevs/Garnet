@@ -15,7 +15,7 @@ moderation, role panels, reaction roles, leave of absence, embeds and a welcomer
 | **Moderation** | `/ban`, `/kick`, `/purge` |
 | **Role panels** | `/rolepanel`: a posted message where members pick roles with buttons, a dropdown or reactions; edited inside Discord |
 | **Reaction roles** | Choose emoji-reaction or button-style role assignment with `/reaction-roles`; mappings survive restarts |
-| **Embeds** | `/embed` builder, saved embeds, `/rules` |
+| **Embeds** | `/embed` builder, saved embeds, `/rules`, admin-only `/dm` and `/dm-announcement` |
 | **Leave of absence** | `/loa`: members request leave, staff approve or deny with buttons, the LOA role is added and removed automatically |
 | **Tags** | `/tag`: custom commands such as `!ip` that reply with a message or a saved embed |
 | **Counting** | `/counting`: a channel where members count upward together, with a high score and leaderboard |

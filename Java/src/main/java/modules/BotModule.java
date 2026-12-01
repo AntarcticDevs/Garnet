@@ -5,6 +5,7 @@ import commands.ActivityManager;
 import commands.Avatar;
 import commands.Ban;
 import commands.DMsAnnouncement;
+import commands.DMCommand;
 import commands.Embeds;
 import commands.Info;
 import commands.Kick;
@@ -53,8 +54,8 @@ public enum BotModule {
             () -> List.<ListenerAdapter>of(new Ticket(), new TicketButton(), new TicketPanelEditor())),
     WELCOMER("welcomer", "welcome messages for new members",
             () -> List.<ListenerAdapter>of(new WelcomeListener())),
-    EMBEDS("embeds", "/embed, /rules and /dm-announcement",
-            () -> List.<ListenerAdapter>of(new Embeds(), new Rules(), new DMsAnnouncement())),
+    EMBEDS("embeds", "/embed, /rules, /dm and /dm-announcement",
+            () -> List.<ListenerAdapter>of(new Embeds(), new Rules(), new DMCommand(), new DMsAnnouncement())),
     LOA("loa", "/loa: leave of absence requests with staff review",
             () -> {
                 LoaCommand command = new LoaCommand();
