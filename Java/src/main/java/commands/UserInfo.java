@@ -9,6 +9,7 @@ import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
+import static config.ConfigManager.getDefaultEmbedColour;
 
 
 
@@ -48,6 +49,8 @@ public class UserInfo extends ListenerAdapter implements Command{
             embed.addField("ID", member.getUser().getId(), false);
             embed.addField("Account Created", "<t:" + created.toEpochSecond() + ":F>", false);
             embed.addField("Joined Server", "<t:" + joined.toEpochSecond() + ":F>", false);
+
+            embed.setColor(Integer.parseInt(getDefaultEmbedColour()));
 
             String rolesText = "";
 

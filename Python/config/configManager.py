@@ -58,6 +58,9 @@ security-url: ''
 
 # Optional picture shown in /help. Leave blank to use the bot's own avatar.
 help-thumbnail-url: ''
+
+# Colour for most default embeds (choose something that matches your server's theme!) Use HEX colour code.
+colour: ''
 """
 
 _config: dict[str, Any] = {}
@@ -114,6 +117,9 @@ def get_string(key: str) -> str | None:
 
 def get_bot_name() -> str:
     return get_string("bot-name") or "Bot"
+
+def default_embed_colour():
+    return get_string("colour") or "#5865F2"
 
 
 def get_boolean(key: str, fallback: bool) -> bool:

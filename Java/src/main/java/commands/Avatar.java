@@ -10,6 +10,7 @@ import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import utils.ConsoleLogger;
+import static config.ConfigManager.getDefaultEmbedColour;
 
 
 
@@ -38,6 +39,7 @@ public class Avatar extends ListenerAdapter implements Command{
 
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("🖼️ User Avatar of " + member.getUser().getName());
+            embed.setColor(Integer.parseInt(getDefaultEmbedColour()));
 
                 String avatar = member.getUser().getEffectiveAvatarUrl();
                 ConsoleLogger.logConsole(avatar);

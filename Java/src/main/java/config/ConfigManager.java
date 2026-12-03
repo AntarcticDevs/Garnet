@@ -66,6 +66,9 @@ public class ConfigManager {
 
             # Optional picture shown in /help. Leave blank to use the bot's own avatar.
             help-thumbnail-url: ''
+
+            # Colour for most default embeds (choose something that matches your server's theme!) Use HEX colour code.
+            colour: ''
             """;
 
     private static Map<String, Object> config = Map.of();
@@ -132,6 +135,11 @@ public class ConfigManager {
     public static String getBotName() {
         String botName = getString("bot-name");
         return botName == null ? "Bot" : botName;
+    }
+
+    public static String getDefaultEmbedColour() {
+        String defaultEmbedColour = getString("colour");
+        return defaultEmbedColour == null ? "#5865F2" : defaultEmbedColour;
     }
 
 
