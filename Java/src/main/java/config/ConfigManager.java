@@ -22,6 +22,7 @@ public class ConfigManager {
             # -----------------------------------------------------------------------------
 
             # Your bot's token (https://discord.com/developers/applications -> your app -> Bot).
+            # GARNET_TOKEN, when set in the process environment, takes precedence over this value.
             # Never share it. On that same page, turn on "Server Members Intent" under
             # "Privileged Gateway Intents", otherwise the bot cannot start. Also turn on
             # "Message Content Intent" there so tags can answer to !name (optional).
@@ -39,7 +40,7 @@ public class ConfigManager {
             # from Discord and hides it from /help.
             modules:
               information: true   # /ping, /info, /userinfo, /avatar
-              activity: true      # admin-only /activity
+              activity: true      # bot-owner-only /activity (changes global presence)
               moderation: true    # /ban, /kick, /purge
               reaction-roles: true # /reaction-roles
               role-panels: true   # /rolepanel: role menus with buttons, dropdown or reactions
@@ -139,7 +140,17 @@ public class ConfigManager {
 
     public static String getDefaultEmbedColour() {
         String defaultEmbedColour = getString("colour");
-        return defaultEmbedColour == null ? "#5865F2" : defaultEmbedColour;
+        if (defaultEmbedColour == null) {
+            return "#5865F2";
+        }
+        String hex = defaultEmbedColour.startsWith("#")
+                ? defaultEmbedColour.substring(1)
+                : defaultEmbedColour;
+        if (hex.matches("(?i)[0-9a-f]{6}")) {
+            return "#" + hex.toUpperCase(Locale.ROOT);
+        }
+        utils.Log.warn("Invalid colour setting '" + defaultEmbedColour + "'; using the default embed colour.");
+        return "#5865F2";
     }
 
 

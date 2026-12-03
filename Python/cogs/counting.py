@@ -8,6 +8,15 @@ from database import Database
 class Counting(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self._settings_cache: dict[str, dict | None] = {}
+
+    def _settings_for(self, guild_id: str) -> dict | None:
+        if guild_id not in self._settings_cache:
+            with Database.get_connection() as db:
+                row = db.execute("SELECT * FROM counting_settings WHERE guild_id=?",
+                                 (guild_id,)).fetchone()
+            self._settings_cache[guild_id] = dict(row) if row else None
+        return self._settings_cache[guild_id]
 
     counting = app_commands.Group(name="counting", description="Manage the counting game")
 
@@ -25,6 +34,7 @@ class Counting(commands.Cog):
                 "allow_double=excluded.allow_double",
                 (str(interaction.guild_id), str(channel.id), int(reset_on_mistake), int(allow_double)),
             )
+        self._settings_cache.pop(str(interaction.guild_id), None)
         await interaction.response.send_message(f"Counting is now set to {channel.mention}.", ephemeral=True)
 
     @counting.command(name="status", description="Show the current count")
@@ -65,6 +75,10 @@ class Counting(commands.Cog):
         with Database.get_connection() as db:
             db.execute("UPDATE counting_settings SET current=0, last_user_id=NULL WHERE guild_id=?",
                        (str(interaction.guild_id),))
+        settings = self._settings_for(str(interaction.guild_id))
+        if settings is not None:
+            settings["current"] = 0
+            settings["last_user_id"] = None
         await interaction.response.send_message("Count reset.", ephemeral=True)
 
     @counting.command(name="set-number", description="Set the current count")
@@ -75,6 +89,9 @@ class Counting(commands.Cog):
         with Database.get_connection() as db:
             db.execute("UPDATE counting_settings SET current=? WHERE guild_id=?",
                        (number, str(interaction.guild_id)))
+        settings = self._settings_for(str(interaction.guild_id))
+        if settings is not None:
+            settings["current"] = number
         await interaction.response.send_message(f"Count set to **{number}**.", ephemeral=True)
 
     @counting.command(name="disable", description="Disable counting")
@@ -84,41 +101,57 @@ class Counting(commands.Cog):
     async def disable(self, interaction: discord.Interaction):
         with Database.get_connection() as db:
             db.execute("DELETE FROM counting_settings WHERE guild_id=?", (str(interaction.guild_id),))
+        self._settings_cache[str(interaction.guild_id)] = None
         await interaction.response.send_message("Counting disabled.", ephemeral=True)
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
         if message.author.bot or message.guild is None:
             return
+        try:
+            number = int(message.content.strip())
+        except ValueError:
+            return
+
+        guild_id = str(message.guild.id)
+        settings = self._settings_for(guild_id)
+        if settings is None or str(message.channel.id) != settings["channel_id"]:
+            return
+
+        updated = dict(settings)
+        action: str | None = None
         with Database.get_connection() as db:
-            row = db.execute("SELECT * FROM counting_settings WHERE guild_id=?",
-                             (str(message.guild.id),)).fetchone()
-            if row is None or str(message.channel.id) != row["channel_id"]:
-                return
-            try:
-                number = int(message.content.strip())
-            except ValueError:
-                return
-            expected = row["current"] + 1
-            if number == expected and (row["allow_double"] or row["last_user_id"] != str(message.author.id)):
-                high = max(row["high"], number)
+            expected = settings["current"] + 1
+            if number == expected and (settings["allow_double"] or settings["last_user_id"] != str(message.author.id)):
+                high = max(settings["high"], number)
                 db.execute("UPDATE counting_settings SET current=?, high=?, last_user_id=? WHERE guild_id=?",
-                           (number, high, str(message.author.id), str(message.guild.id)))
+                           (number, high, str(message.author.id), guild_id))
                 db.execute(
                     "INSERT INTO counting_users(guild_id,user_id,correct,ruined) VALUES(?,?,1,0) "
                     "ON CONFLICT(guild_id,user_id) DO UPDATE SET correct=correct+1",
-                    (str(message.guild.id), str(message.author.id)),
+                    (guild_id, str(message.author.id)),
                 )
-                await message.add_reaction("✅")
+                updated.update(current=number, high=high, last_user_id=str(message.author.id))
+                action = "react"
             else:
                 db.execute("UPDATE counting_settings SET current=?, last_user_id=NULL WHERE guild_id=?",
-                           (1 if row["reset_on_mistake"] else row["current"], str(message.guild.id)))
+                           (0 if settings["reset_on_mistake"] else settings["current"], guild_id))
                 db.execute(
                     "INSERT INTO counting_users(guild_id,user_id,correct,ruined) VALUES(?,?,0,1) "
                     "ON CONFLICT(guild_id,user_id) DO UPDATE SET ruined=ruined+1",
-                    (str(message.guild.id), str(message.author.id)),
+                    (guild_id, str(message.author.id)),
                 )
-                await message.delete()
+                updated.update(
+                    current=0 if settings["reset_on_mistake"] else settings["current"],
+                    last_user_id=None,
+                )
+                action = "delete"
+        self._settings_cache[guild_id] = updated
+
+        if action == "react":
+            await message.add_reaction("✅")
+        elif action == "delete":
+            await message.delete()
 
 
 async def setup(bot: commands.Bot):

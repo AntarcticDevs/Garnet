@@ -1,9 +1,12 @@
+import logging
+
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from database import Database
 
+log = logging.getLogger(__name__)
 CATEGORIES = ("tickets", "members", "moderation", "server", "voice")
 
 
@@ -71,25 +74,31 @@ class Logging(commands.Cog):
                 ephemeral=True,
             )
 
-    async def send(self, guild: discord.Guild, embed: discord.Embed):
+    async def send(self, guild: discord.Guild, embed: discord.Embed, category: str):
         with Database.get_connection() as db:
-            row = db.execute("SELECT channel_id FROM log_settings WHERE guild_id=?",
+            row = db.execute("SELECT channel_id,disabled_categories FROM log_settings WHERE guild_id=?",
                              (str(guild.id),)).fetchone()
         if not row or not row["channel_id"]:
             return
+        disabled = set((row["disabled_categories"] or "").split(","))
+        if category in disabled:
+            return
         channel = guild.get_channel(int(row["channel_id"]))
         if isinstance(channel, discord.TextChannel):
-            await channel.send(embed=embed)
+            try:
+                await channel.send(embed=embed)
+            except discord.HTTPException:
+                log.exception("Couldn't post a %s log for guild %s.", category, guild.id)
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):
         embed = discord.Embed(title="Member joined", description=f"{member.mention} ({member.id})")
-        await self.send(member.guild, embed)
+        await self.send(member.guild, embed, "members")
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member):
         embed = discord.Embed(title="Member left", description=f"{member.mention} ({member.id})")
-        await self.send(member.guild, embed)
+        await self.send(member.guild, embed, "members")
 
 
 async def setup(bot: commands.Bot):

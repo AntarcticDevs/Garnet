@@ -47,7 +47,7 @@ public class Help extends ListenerAdapter implements Command {
                     """
                     `/activity set type text [url]` Sets the bot's activity. Streaming requires a Twitch or YouTube URL.
                     `/activity reset` Clears the bot's activity.
-                    *Admins only. Presets, rotation, schedules and member-milestone rules can be configured in
+                    *Bot owner only. Presets, rotation, schedules and member-milestone rules can be configured in
                     `data/activity.json`.*"""),
             new Page(BotModule.MODERATION, "moderation", "🛡️", "Moderation",
                     "Ban, kick and clean up messages",
@@ -106,8 +106,9 @@ public class Help extends ListenerAdapter implements Command {
                     """
                     `/embed create`, `edit`, `send`, `delete` Build embeds, save them and post them anywhere.
                     `/rules select` Pick up to five saved embeds as this server's rules.
-                    `/dm user [message] [embed]` Privately message one member. `/dm-announcement [message] [embed]`
-                    Privately message every non-bot member. *Both need Manage Server.*"""),
+                    `/dm-consent enabled` Opt in or out of server DMs.
+                    `/dm user [message] [embed]` Privately message one opted-in member. `/dm-announcement [message] [embed]`
+                    Privately message opted-in non-bot members after confirmation. *Sending needs Manage Server.*"""),
             new Page(BotModule.LOA, "loa", "🏖️", "Leave of absence",
                     "Members request leave, staff approve or deny",
                     """

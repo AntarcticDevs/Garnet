@@ -17,10 +17,26 @@ class ReactionRoles(commands.Cog):
     @app_commands.checks.has_permissions(manage_guild=True)
     async def add(self, interaction: discord.Interaction, message_id: str, emoji: str, role: discord.Role,
                   channel: discord.TextChannel | None = None):
-        if interaction.guild is None:
+        guild = interaction.guild
+        member = interaction.user
+        if guild is None or not isinstance(member, discord.Member):
             return
-        if role >= interaction.guild.me.top_role:
+        if role.is_default() or role.managed:
+            await interaction.response.send_message(
+                "The @everyone role and integration-managed roles cannot be assigned.",
+                ephemeral=True,
+            )
+            return
+        if guild.me is None or role >= guild.me.top_role:
             await interaction.response.send_message("My role must be above that role.", ephemeral=True)
+            return
+        is_owner = member.id == guild.owner_id
+        if not is_owner and not member.guild_permissions.manage_roles:
+            await interaction.response.send_message("You need Manage Roles to configure role assignments.",
+                                                    ephemeral=True)
+            return
+        if not is_owner and role >= member.top_role:
+            await interaction.response.send_message("The role must be below your highest role.", ephemeral=True)
             return
         with Database.get_connection() as db:
             db.execute(

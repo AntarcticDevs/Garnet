@@ -51,7 +51,10 @@ public class Main {
             return;
         }
 
-        String token = ConfigManager.getString("token");
+        String token = System.getenv("GARNET_TOKEN");
+        if (token == null || token.isBlank()) {
+            token = ConfigManager.getString("token");
+        }
 
         if (token == null) {
             ConsoleLogger.logConsole("No bot token is set. Open config.yml, fill in token, then start the bot again.");

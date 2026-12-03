@@ -12,8 +12,6 @@ class Activity(commands.Cog):
     activity = app_commands.Group(name="activity", description="Manage the bot's activity")
 
     @activity.command(name="set", description="Set the bot's activity")
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
     @app_commands.choices(
         type=[
             app_commands.Choice(name="Playing", value="playing"),
@@ -31,6 +29,13 @@ class Activity(commands.Cog):
         text: str,
         url: str | None = None,
     ):
+        if not await self.bot.is_owner(interaction.user):
+            await interaction.response.send_message(
+                "Only the bot owner can change the bot's global activity.",
+                ephemeral=True,
+            )
+            return
+
         if type.value == "streaming" and (not url or "twitch.tv" not in url.lower() and "youtube.com" not in url.lower()):
             await interaction.response.send_message(
                 "Streaming activities require a Twitch or YouTube URL.",
@@ -46,14 +51,21 @@ class Activity(commands.Cog):
             "streaming": discord.ActivityType.streaming,
             "custom": discord.ActivityType.custom,
         }
-        activity = discord.Activity(type=activities[type.value], name=text, url=url)
+        if type.value == "custom":
+            activity = discord.CustomActivity(name=text)
+        else:
+            activity = discord.Activity(type=activities[type.value], name=text, url=url)
         await self.bot.change_presence(activity=activity)
         await interaction.response.send_message("Activity updated successfully!", ephemeral=True)
 
     @activity.command(name="reset", description="Remove the bot's activity")
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
     async def reset_activity(self, interaction: discord.Interaction):
+        if not await self.bot.is_owner(interaction.user):
+            await interaction.response.send_message(
+                "Only the bot owner can change the bot's global activity.",
+                ephemeral=True,
+            )
+            return
         await self.bot.change_presence(activity=None)
         await interaction.response.send_message("Activity reset successfully!", ephemeral=True)
 

@@ -4,7 +4,9 @@ import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import java.awt.Color;
 import java.time.OffsetDateTime;
+import java.util.List;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
@@ -50,15 +52,29 @@ public class UserInfo extends ListenerAdapter implements Command{
             embed.addField("Account Created", "<t:" + created.toEpochSecond() + ":F>", false);
             embed.addField("Joined Server", "<t:" + joined.toEpochSecond() + ":F>", false);
 
-            embed.setColor(Integer.parseInt(getDefaultEmbedColour()));
+            embed.setColor(Color.decode(getDefaultEmbedColour()));
 
-            String rolesText = "";
-
-            for (Role role : member.getRoles()) {
-                rolesText += role.getAsMention() + " ";
+            List<Role> roles = member.getRoles();
+            StringBuilder rolesText = new StringBuilder();
+            boolean truncated = false;
+            for (Role role : roles) {
+                String mention = role.getAsMention();
+                if (rolesText.length() + mention.length() + (rolesText.length() == 0 ? 0 : 1) > 1021) {
+                    truncated = true;
+                    break;
+                }
+                if (rolesText.length() > 0) {
+                    rolesText.append(' ');
+                }
+                rolesText.append(mention);
             }
 
-            embed.addField("Roles", rolesText, false);
+            if (roles.isEmpty()) {
+                rolesText.append("No roles");
+            } else if (truncated) {
+                rolesText.append(" …");
+            }
+            embed.addField("Roles", rolesText.toString(), false);
 
             member.getUser().retrieveProfile().queue(profile -> {
 

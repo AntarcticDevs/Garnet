@@ -4,6 +4,7 @@ import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import java.awt.Color;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.components.buttons.Button;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
@@ -39,7 +40,7 @@ public class Avatar extends ListenerAdapter implements Command{
 
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("🖼️ User Avatar of " + member.getUser().getName());
-            embed.setColor(Integer.parseInt(getDefaultEmbedColour()));
+            embed.setColor(Color.decode(getDefaultEmbedColour()));
 
                 String avatar = member.getUser().getEffectiveAvatarUrl();
                 ConsoleLogger.logConsole(avatar);

@@ -733,6 +733,9 @@ public class RolePanelEditor extends ListenerAdapter {
     }
 
     private static String unusable(Guild guild, Member editor, Role role) {
+        if (!editor.hasPermission(Permission.MANAGE_ROLES)) {
+            return "can't be offered because you need Manage Roles";
+        }
         if (role.isPublicRole()) {
             return "is @everyone and can't be offered";
         }

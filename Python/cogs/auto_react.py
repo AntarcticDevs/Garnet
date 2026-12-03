@@ -8,6 +8,15 @@ from database import Database
 class AutoReact(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self._rules_cache: dict[str, list[dict]] = {}
+
+    def _rules_for(self, guild_id: str) -> list[dict]:
+        if guild_id not in self._rules_cache:
+            with Database.get_connection() as db:
+                rows = db.execute("SELECT * FROM autoreact_rules WHERE guild_id=?",
+                                  (guild_id,)).fetchall()
+            self._rules_cache[guild_id] = [dict(row) for row in rows]
+        return self._rules_cache[guild_id]
 
     autoreact = app_commands.Group(name="autoreact", description="Manage automatic reactions")
 
@@ -24,6 +33,10 @@ class AutoReact(commands.Cog):
         if not emoji_list:
             await interaction.response.send_message("Provide at least one emoji.", ephemeral=True)
             return
+        keyword = keyword.strip().lower() if keyword else None
+        if keyword == "":
+            await interaction.response.send_message("A keyword cannot be blank.", ephemeral=True)
+            return
         kind = "KEYWORD" if keyword else "ALL"
         with Database.get_connection() as db:
             count = db.execute("SELECT COUNT(*) FROM autoreact_rules WHERE guild_id=?",
@@ -37,6 +50,7 @@ class AutoReact(commands.Cog):
                 (str(interaction.guild.id), str(channel.id) if channel else None,
                  " ".join(emoji_list), kind, keyword, int(include_bots)),
             )
+        self._rules_cache.pop(str(interaction.guild.id), None)
         await interaction.response.send_message(f"Created rule **#{cursor.lastrowid}**.", ephemeral=True)
 
     @autoreact.command(name="list", description="List automatic reaction rules")
@@ -62,15 +76,14 @@ class AutoReact(commands.Cog):
         with Database.get_connection() as db:
             db.execute("DELETE FROM autoreact_rules WHERE id=? AND guild_id=?",
                        (rule_id, str(interaction.guild_id)))
+        self._rules_cache.pop(str(interaction.guild_id), None)
         await interaction.response.send_message(f"Removed rule **#{rule_id}**.", ephemeral=True)
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
         if message.guild is None:
             return
-        with Database.get_connection() as db:
-            rows = db.execute("SELECT * FROM autoreact_rules WHERE guild_id=?",
-                              (str(message.guild.id),)).fetchall()
+        rows = self._rules_for(str(message.guild.id))
         for row in rows:
             if row["channel_id"] and row["channel_id"] != str(message.channel.id):
                 continue

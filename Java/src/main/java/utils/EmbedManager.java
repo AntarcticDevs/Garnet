@@ -32,6 +32,8 @@ public class EmbedManager {
                        image_url, author_text, author_image, colour, thumbnail_url
                 FROM embeds
                 WHERE guild_id = ? AND name = ?
+                ORDER BY id
+                LIMIT 1
                 """;
 
         if (requestedEmbedId != null) {

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +16,7 @@ DEFAULT_CONFIG = """\
 # -----------------------------------------------------------------------------
 
 # Your bot's token (https://discord.com/developers/applications -> your app -> Bot).
+# GARNET_TOKEN, when set in the process environment, takes precedence over this value.
 # Never share it. On that same page, turn on "Server Members Intent" under
 # "Privileged Gateway Intents", otherwise the bot cannot start. Also turn on
 # "Message Content Intent" there so tags can answer to !name (optional).
@@ -31,15 +34,15 @@ database-path: ''
 # from Discord and hides it from /help.
 modules:
   information: true   # /ping, /info, /userinfo, /avatar
-  activity: true      # admin-only /activity
+  activity: true      # bot-owner-only /activity (changes global presence)
   moderation: true    # /ban, /kick, /purge
   reaction-roles: true # /reaction-roles
-  role-panels: true   # /rolepanel: role menus with buttons, dropdown or reactions
-  tickets: true       # ticket panels, ticket channels and transcripts
+  role-panels: true   # /rolepanel: saved drafts (posting is not implemented yet)
+  tickets: true       # ticket panel records (posting/creation/transcripts not implemented yet)
   welcomer: true      # welcome messages for new members
-  embeds: true        # /embed and /rules
-  loa: true           # /loa: leave of absence requests with staff review
-  tags: true          # /tag: custom commands such as !ip that reply with a message or embed
+  embeds: true        # /embed, /rules, /dm, /dm-announcement and /dm-consent
+  loa: true           # /loa: leave requests (no staff review flow yet)
+  tags: true          # /tag: text-only custom commands such as !ip
   counting: true      # /counting: a counting game (needs Message Content Intent)
   auto-react: true    # /autoreact: the bot adds reactions to messages automatically
   logging: true       # /logs: a log channel for tickets, members, moderation and more
@@ -64,6 +67,7 @@ colour: ''
 """
 
 _config: dict[str, Any] = {}
+_log = logging.getLogger(__name__)
 
 
 def add_missing_settings() -> list[str]:
@@ -119,7 +123,13 @@ def get_bot_name() -> str:
     return get_string("bot-name") or "Bot"
 
 def default_embed_colour():
-    return get_string("colour") or "#5865F2"
+    colour = get_string("colour")
+    if colour is None:
+        return "#5865F2"
+    if re.fullmatch(r"#?[0-9a-fA-F]{6}", colour):
+        return colour if colour.startswith("#") else f"#{colour}"
+    _log.warning("Invalid colour setting %r; using the default embed colour.", colour)
+    return "#5865F2"
 
 
 def get_boolean(key: str, fallback: bool) -> bool:

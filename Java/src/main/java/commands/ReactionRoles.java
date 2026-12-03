@@ -88,7 +88,6 @@ public class ReactionRoles extends ListenerAdapter implements Command {
                     .setEphemeral(true).queue();
             return;
         }
-
         switch (String.valueOf(event.getSubcommandName())) {
             case "add" -> addRole(event);
             case "remove" -> removeRole(event);
@@ -111,6 +110,11 @@ public class ReactionRoles extends ListenerAdapter implements Command {
     }
 
     private void addRole(SlashCommandInteractionEvent event) {
+        if (!event.getMember().hasPermission(Permission.MANAGE_ROLES)) {
+            event.reply("You need the Manage Roles permission to configure role assignments.")
+                    .setEphemeral(true).queue();
+            return;
+        }
         if (!event.getGuild().getSelfMember().hasPermission(Permission.MANAGE_ROLES)) {
             event.reply("I need the Manage Roles permission to assign reaction roles.")
                     .setEphemeral(true).queue();

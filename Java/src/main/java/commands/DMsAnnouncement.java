@@ -1,6 +1,7 @@
 package commands;
 
 import database.Database;
+import database.DMConsentStore;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
@@ -9,6 +10,7 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.InteractionHook;
 import net.dv8tion.jda.api.interactions.commands.Command.Choice;
@@ -30,13 +32,26 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class DMsAnnouncement extends ListenerAdapter implements Command {
 
+    private static final String CONFIRM_PREFIX = "dm-announcement:confirm:";
+    private static final long CONFIRMATION_TTL_MILLIS = 120_000L;
+    private final Map<String, PendingAnnouncement> pendingAnnouncements = new ConcurrentHashMap<>();
+
+    private record PendingAnnouncement(String actorId, Guild guild, List<Member> recipients,
+                                       @Nullable String message, @Nullable String embedName,
+                                       long expiresAtMillis) {
+    }
+
     @Override
     public CommandData getCommandData() {
-        return Commands.slash("dm-announcement", "Send a private message to all server members")
+        return Commands.slash("dm-announcement", "Message opted-in members after confirmation")
                 .addOption(OptionType.STRING, "message", "The message to send (optional)", false)
                 .addOptions(new OptionData(OptionType.STRING, "embed", "A saved embed to include", false)
                         .setAutoComplete(true));
@@ -77,8 +92,33 @@ public class DMsAnnouncement extends ListenerAdapter implements Command {
         }
 
         Guild guild = event.getGuild();
+        Set<String> optedInIds;
+        try {
+            optedInIds = DMConsentStore.optedInUserIds(guild.getId());
+        } catch (SQLException exception) {
+            Log.error("DMsAnnouncement couldn't load member consent", exception);
+            event.reply("Couldn't verify member preferences, so no messages were sent.")
+                    .setEphemeral(true).queue();
+            return;
+        }
+        if (optedInIds.isEmpty()) {
+            event.reply("No members have opted in to server DMs.")
+                    .setEphemeral(true).queue();
+            return;
+        }
+
+        Set<String> consentedIds = optedInIds;
         event.deferReply(true).queue(hook -> guild.loadMembers()
-                .onSuccess(members -> processAnnouncement(guild, members, message, embedName, hook))
+                .onSuccess(members -> showConfirmation(
+                        guild,
+                        members.stream()
+                                .filter(member -> !member.getUser().isBot())
+                                .filter(member -> consentedIds.contains(member.getId()))
+                                .toList(),
+                        message,
+                        embedName,
+                        event.getUser().getId(),
+                        hook))
                 .onError(error -> {
                     Log.error("DMsAnnouncement failed to load server members", error);
                     hook.editOriginal("Could not load the server members, so no messages were sent.")
@@ -86,16 +126,75 @@ public class DMsAnnouncement extends ListenerAdapter implements Command {
                 }));
     }
 
-    private void processAnnouncement(Guild guild, List<Member> members, @Nullable String message,
-                                     @Nullable String embedName, InteractionHook hook) {
-        List<Member> recipients = members.stream()
-                .filter(member -> !member.getUser().isBot())
-                .toList();
+    private void showConfirmation(Guild guild, List<Member> recipients, @Nullable String message,
+                                  @Nullable String embedName, String actorId, InteractionHook hook) {
         if (recipients.isEmpty()) {
-            hook.editOriginal("There are no non-bot members to message.").queue();
+            hook.editOriginal("No non-bot members have opted in to server DMs.").queue();
             return;
         }
 
+        pendingAnnouncements.entrySet().removeIf(entry ->
+                entry.getValue().expiresAtMillis() < System.currentTimeMillis());
+        String confirmationId = CONFIRM_PREFIX + UUID.randomUUID();
+        pendingAnnouncements.put(confirmationId, new PendingAnnouncement(
+                actorId, guild, List.copyOf(recipients), message, embedName,
+                System.currentTimeMillis() + CONFIRMATION_TTL_MILLIS));
+        hook.editOriginal("This will DM **" + recipients.size()
+                        + "** opted-in non-bot members. Confirm to proceed.")
+                .setComponents(ActionRow.of(Button.danger(confirmationId, "Confirm announcement")))
+                .queue();
+    }
+
+    @Override
+    public void onButtonInteraction(ButtonInteractionEvent event) {
+        String componentId = event.getComponentId();
+        if (!componentId.startsWith(CONFIRM_PREFIX)) {
+            return;
+        }
+        PendingAnnouncement pending = pendingAnnouncements.get(componentId);
+        if (pending == null || pending.expiresAtMillis() < System.currentTimeMillis()) {
+            pendingAnnouncements.remove(componentId);
+            event.reply("This confirmation has expired. Run `/dm-announcement` again.")
+                    .setEphemeral(true).queue();
+            return;
+        }
+        if (!pending.actorId().equals(event.getUser().getId())) {
+            event.reply("Only the administrator who started this announcement can confirm it.")
+                    .setEphemeral(true).queue();
+            return;
+        }
+        if (!pendingAnnouncements.remove(componentId, pending)) {
+            event.reply("This announcement has already been confirmed.")
+                    .setEphemeral(true).queue();
+            return;
+        }
+
+        Set<String> optedInIds;
+        try {
+            optedInIds = DMConsentStore.optedInUserIds(pending.guild().getId());
+        } catch (SQLException exception) {
+            Log.error("DMsAnnouncement couldn't recheck member consent", exception);
+            event.reply("Couldn't verify member preferences, so no messages were sent.")
+                    .setEphemeral(true).queue();
+            return;
+        }
+        List<Member> recipients = pending.recipients().stream()
+                .filter(member -> optedInIds.contains(member.getId()))
+                .filter(member -> pending.guild().getMemberById(member.getId()) != null)
+                .toList();
+        if (recipients.isEmpty()) {
+            event.reply("No members remain opted in, so no DMs were sent.")
+                    .setEphemeral(true).queue();
+            return;
+        }
+
+        event.deferEdit().queue(hook -> processAnnouncement(
+                pending.guild(), recipients, pending.message(), pending.embedName(),
+                pending.actorId(), hook));
+    }
+
+    private void processAnnouncement(Guild guild, List<Member> recipients, @Nullable String message,
+                                     @Nullable String embedName, String actorId, InteractionHook hook) {
         EmbedBuilder firstEmbed = null;
         if (embedName != null) {
             try {
@@ -116,6 +215,21 @@ public class DMsAnnouncement extends ListenerAdapter implements Command {
             }
         }
 
+        long auditId;
+        try {
+            auditId = DMConsentStore.startAudit(
+                    guild.getId(), actorId, "ANNOUNCEMENT", null, recipients.size());
+        } catch (SQLException exception) {
+            Log.error("DMsAnnouncement couldn't create an audit entry", exception);
+            hook.editOriginal("Couldn't record the audit entry, so no DMs were sent.")
+                    .setComponents(List.of()).queue();
+            return;
+        }
+
+        hook.editOriginal("Announcement confirmed and started for **" + recipients.size()
+                        + "** opted-in members. Delivery results are recorded in the audit log.")
+                .setComponents(List.of()).queue();
+
         AtomicInteger completed = new AtomicInteger();
         AtomicInteger delivered = new AtomicInteger();
         AtomicInteger failed = new AtomicInteger();
@@ -128,17 +242,18 @@ public class DMsAnnouncement extends ListenerAdapter implements Command {
                     embed = EmbedManager.loadEmbed(guild, recipient, embedName);
                 } catch (SQLException exception) {
                     Log.error("DMsAnnouncement failed to load a recipient-specific embed", exception);
-                    recordFailure(completed, delivered, failed, recipients.size(), hook);
+                    recordAttempt(auditId, false);
+                    recordCompletion(completed, delivered, failed, recipients.size(), auditId, false);
                     continue;
                 }
             }
-            sendDM(recipient, message, embed, guild, completed, delivered, failed, recipients.size(), hook);
+            sendDM(recipient, message, embed, guild, auditId, completed, delivered, failed, recipients.size());
         }
     }
 
     private void sendDM(Member member, @Nullable String message, @Nullable EmbedBuilder embed, Guild guild,
-                        AtomicInteger completed, AtomicInteger delivered, AtomicInteger failed,
-                        int total, InteractionHook hook) {
+                        long auditId, AtomicInteger completed, AtomicInteger delivered, AtomicInteger failed,
+                        int total) {
         User user = member.getUser();
         Button button = Button.link("https://youtu.be/dQw4w9WgXcQ?si=o_p8BNDF806FcNob",
                 "Sent from " + guild.getName()).asDisabled();
@@ -160,28 +275,35 @@ public class DMsAnnouncement extends ListenerAdapter implements Command {
                 })
                 .queue(
                         ignored -> {
-                            delivered.incrementAndGet();
-                            recordCompletion(completed, delivered, failed, total, hook);
+                            recordAttempt(auditId, true);
+                            recordCompletion(completed, delivered, failed, total, auditId, true);
                         },
                         error -> {
                             Log.error("DMsAnnouncement.sendDM could not deliver a private message", error);
-                            recordFailure(completed, delivered, failed, total, hook);
+                            recordAttempt(auditId, false);
+                            recordCompletion(completed, delivered, failed, total, auditId, false);
                         }
                 );
     }
 
-    private void recordFailure(AtomicInteger completed, AtomicInteger delivered, AtomicInteger failed,
-                               int total, InteractionHook hook) {
-        failed.incrementAndGet();
-        recordCompletion(completed, delivered, failed, total, hook);
+    private void recordAttempt(long auditId, boolean delivered) {
+        try {
+            DMConsentStore.completeAttempt(auditId, delivered);
+        } catch (SQLException exception) {
+            Log.error("DMsAnnouncement couldn't update the audit entry", exception);
+        }
     }
 
     private void recordCompletion(AtomicInteger completed, AtomicInteger delivered, AtomicInteger failed,
-                                  int total, InteractionHook hook) {
+                                  int total, long auditId, boolean wasDelivered) {
+        if (wasDelivered) {
+            delivered.incrementAndGet();
+        } else {
+            failed.incrementAndGet();
+        }
         if (completed.incrementAndGet() == total) {
-            hook.editOriginal("Announcement complete: sent to " + delivered.get() + " of " + total
-                    + " members; " + failed.get() + " could not be reached.")
-                    .queue();
+            Log.info("DM announcement audit " + auditId + " completed: delivered="
+                    + delivered.get() + ", failed=" + failed.get());
         }
     }
 

@@ -3,6 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from config.configManager import default_embed_colour
+from .userInfo import userInfo
 
 
 class Information(commands.Cog):
@@ -35,3 +36,4 @@ class Information(commands.Cog):
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(Information(bot))
+    await bot.add_cog(userInfo(bot))

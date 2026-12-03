@@ -1,6 +1,7 @@
 package commands;
 
 import database.Database;
+import database.DMConsentStore;
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
@@ -91,18 +92,32 @@ public class DMCommand extends ListenerAdapter implements Command {
             return;
         }
 
+        try {
+            if (!DMConsentStore.hasConsent(event.getGuild().getId(), target.getId())) {
+                event.reply("That member has not opted in to server DMs.")
+                        .setEphemeral(true).queue();
+                return;
+            }
+        } catch (SQLException exception) {
+            Log.error("DMCommand couldn't check the member's consent", exception);
+            event.reply("Couldn't verify the member's DM preference, so no message was sent.")
+                    .setEphemeral(true).queue();
+            return;
+        }
+
         event.deferReply(true).queue(hook -> processAnnouncement(
                 target,
                 message,
                 embedOption,
                 event.getGuild(),
+                event.getUser().getId(),
                 hook
         ));
     }
 
     private void processAnnouncement(Member target, @Nullable String message,
                                      @Nullable OptionMapping embedOption, Guild guild,
-                                     InteractionHook hook) {
+                                     String actorId, InteractionHook hook) {
         EmbedBuilder embed = null;
         if (embedOption != null) {
             try {
@@ -133,11 +148,23 @@ public class DMCommand extends ListenerAdapter implements Command {
             return;
         }
 
-        sendDM(target, message, embed, guild, hook);
+        try {
+            if (!DMConsentStore.hasConsent(guild.getId(), target.getId())) {
+                hook.editOriginal("That member has opted out, so no message was sent.").queue();
+                return;
+            }
+            long auditId = DMConsentStore.startAudit(
+                    guild.getId(), actorId, "DIRECT", target.getId(), 1);
+            sendDM(target, message, embed, guild, auditId, hook);
+        } catch (SQLException exception) {
+            Log.error("DMCommand couldn't create a DM audit entry", exception);
+            hook.editOriginal("Couldn't record the DM audit entry, so no message was sent.")
+                    .queue();
+        }
     }
 
     private void sendDM(Member member, @Nullable String message, @Nullable EmbedBuilder embed,
-                        Guild guild, InteractionHook hook) {
+                        Guild guild, long auditId, InteractionHook hook) {
             User user = member.getUser();
             Button button = Button.link("https://youtu.be/dQw4w9WgXcQ?si=o_p8BNDF806FcNob",
                     "Sent from " + guild.getName()).asDisabled();
@@ -161,14 +188,26 @@ public class DMCommand extends ListenerAdapter implements Command {
                         return sendAction == null ? null : sendAction.setComponents(ActionRow.of(button));
                     })
                     .queue(
-                            dmSent -> hook.editOriginal("The private message was sent successfully.")
-                                    .queue(),
+                            dmSent -> {
+                                recordAttempt(auditId, true);
+                                hook.editOriginal("The private message was sent successfully.")
+                                        .queue();
+                            },
                             error -> {
                                 Log.error("DMCommand.sendDM could not deliver a private message", error);
+                                recordAttempt(auditId, false);
                                 hook.editOriginal("Could not send the DM. The member may have DMs disabled.")
                                         .queue();
                             }
                     );
+    }
+
+    private void recordAttempt(long auditId, boolean delivered) {
+        try {
+            DMConsentStore.completeAttempt(auditId, delivered);
+        } catch (SQLException exception) {
+            Log.error("DMCommand couldn't update the DM audit entry", exception);
+        }
     }
 
 

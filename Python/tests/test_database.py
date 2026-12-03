@@ -91,6 +91,27 @@ class DatabaseTests(unittest.TestCase):
         self.assertIn("thumbnail_url", embed_columns)
         self.assertIn("channel_id", reaction_role_columns)
 
+    def test_dm_consent_and_delivery_audit_are_persisted_per_guild(self):
+        Database.initialize()
+        Database.set_dm_consent("guild-1", "member-1", True)
+
+        self.assertTrue(Database.has_dm_consent("guild-1", "member-1"))
+        self.assertFalse(Database.has_dm_consent("guild-2", "member-1"))
+        self.assertEqual(Database.opted_in_dm_user_ids("guild-1"), {"member-1"})
+
+        audit_id = Database.start_dm_audit("guild-1", "admin-1", "ANNOUNCEMENT", 2)
+        Database.complete_dm_audit_attempt(audit_id, True)
+        Database.complete_dm_audit_attempt(audit_id, False)
+        with Database.get_connection() as connection:
+            audit = connection.execute(
+                "SELECT delivered_count,failed_count,status FROM dm_audit_log WHERE id=?",
+                (audit_id,),
+            ).fetchone()
+        self.assertEqual(tuple(audit), (1, 1, "COMPLETED"))
+
+        Database.set_dm_consent("guild-1", "member-1", False)
+        self.assertFalse(Database.has_dm_consent("guild-1", "member-1"))
+
 
 if __name__ == "__main__":
     unittest.main()

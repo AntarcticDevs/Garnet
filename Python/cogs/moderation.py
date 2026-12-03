@@ -5,6 +5,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from config import configManager
+from cogs.logging import Logging
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +61,17 @@ class Moderation(commands.Cog):
         except discord.HTTPException:
             pass  # DMs closed or blocked...
 
+    async def _log_action(self, guild: discord.Guild, title: str, target: discord.Member,
+                          moderator: discord.User | discord.Member, reason: str | None = None):
+        logging_cog = self.bot.get_cog("Logging")
+        if not isinstance(logging_cog, Logging):
+            return
+        embed = discord.Embed(title=title, description=f"{target.mention} (`{target.id}`)")
+        embed.add_field(name="Moderator", value=f"{moderator.mention} (`{moderator.id}`)", inline=False)
+        if reason:
+            embed.add_field(name="Reason", value=reason, inline=False)
+        await logging_cog.send(guild, embed, "moderation")
+
     @app_commands.command(name="kick", description="Kick a member")
     @app_commands.guild_only()
     @app_commands.default_permissions(kick_members=True)
@@ -75,12 +87,13 @@ class Moderation(commands.Cog):
             return
 
         await interaction.response.defer(ephemeral=True)
-        await self._notify(user, "Kicked", f"You have been kicked from **{guild.name}**.", reason)
         try:
             await user.kick(reason=f"{interaction.user} ({interaction.user.id}): {reason or 'No reason given'}")
         except discord.HTTPException as e:
             await interaction.followup.send(f"Couldn't kick {user.mention}: {e}", ephemeral=True)
             return
+        await self._notify(user, "Kicked", f"You have been kicked from **{guild.name}**.", reason)
+        await self._log_action(guild, "Member kicked", user, interaction.user, reason)
         await interaction.followup.send(f"Kicked {user.mention}.", ephemeral=True)
 
     @app_commands.command(name="ban", description="Ban a member")
@@ -98,12 +111,13 @@ class Moderation(commands.Cog):
             return
 
         await interaction.response.defer(ephemeral=True)
-        await self._notify(user, "Banned", f"You have been banned from **{guild.name}**.", reason)
         try:
             await user.ban(reason=f"{interaction.user} ({interaction.user.id}): {reason or 'No reason given'}")
         except discord.HTTPException as e:
             await interaction.followup.send(f"Couldn't ban {user.mention}: {e}", ephemeral=True)
             return
+        await self._notify(user, "Banned", f"You have been banned from **{guild.name}**.", reason)
+        await self._log_action(guild, "Member banned", user, interaction.user, reason)
         await interaction.followup.send(f"Banned {user.mention}.", ephemeral=True)
 
     @app_commands.command(name="purge", description="Delete recent messages")
@@ -119,6 +133,13 @@ class Moderation(commands.Cog):
 
         await interaction.response.defer(ephemeral=True)
         deleted = await channel.purge(limit=amount)
+        logging_cog = self.bot.get_cog("Logging")
+        if isinstance(logging_cog, Logging) and interaction.guild is not None:
+            embed = discord.Embed(
+                title="Messages purged",
+                description=f"{len(deleted)} message(s) in {channel.mention} by {interaction.user.mention}.",
+            )
+            await logging_cog.send(interaction.guild, embed, "moderation")
         await interaction.followup.send(f"Deleted **{len(deleted)}** messages.", ephemeral=True)
 
 

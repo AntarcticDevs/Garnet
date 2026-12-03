@@ -6,6 +6,7 @@ import commands.Avatar;
 import commands.Ban;
 import commands.DMsAnnouncement;
 import commands.DMCommand;
+import commands.DMConsent;
 import commands.Embeds;
 import commands.Info;
 import commands.Kick;
@@ -39,7 +40,7 @@ import java.util.function.Supplier;
 public enum BotModule {
     INFORMATION("information", "/ping, /info, /userinfo, /avatar",
             () -> List.<ListenerAdapter>of(new Ping(), new Info(), new UserInfo(), new Avatar())),
-    ACTIVITY("activity", "admin-only /activity and configurable bot presence",
+    ACTIVITY("activity", "bot-owner-only /activity and configurable bot presence",
             () -> List.<ListenerAdapter>of(new Activity(), ActivityManager.get())),
     MODERATION("moderation", "/ban, /kick, /purge",
             () -> List.<ListenerAdapter>of(new Ban(), new Kick(), new Purge())),
@@ -54,8 +55,9 @@ public enum BotModule {
             () -> List.<ListenerAdapter>of(new Ticket(), new TicketButton(), new TicketPanelEditor())),
     WELCOMER("welcomer", "welcome messages for new members",
             () -> List.<ListenerAdapter>of(new WelcomeListener())),
-    EMBEDS("embeds", "/embed, /rules, /dm and /dm-announcement",
-            () -> List.<ListenerAdapter>of(new Embeds(), new Rules(), new DMCommand(), new DMsAnnouncement())),
+    EMBEDS("embeds", "/embed, /rules, /dm, /dm-announcement and /dm-consent",
+            () -> List.<ListenerAdapter>of(new Embeds(), new Rules(), new DMCommand(),
+                    new DMsAnnouncement(), new DMConsent())),
     LOA("loa", "/loa: leave of absence requests with staff review",
             () -> {
                 LoaCommand command = new LoaCommand();

@@ -70,7 +70,7 @@ public class Rules extends ListenerAdapter implements Command {
             }
         }
 
-        String findEmbedSql = "SELECT id FROM embeds WHERE guild_id = ? AND name = ?";
+        String findEmbedSql = "SELECT id FROM embeds WHERE guild_id = ? AND name = ? ORDER BY id LIMIT 1";
         String deleteRulesSql = "DELETE FROM guild_rule_embeds WHERE guild_id = ?";
         String saveRulesSql = "INSERT INTO guild_rule_embeds (guild_id, position, embed_id) VALUES (?, ?, ?)";
 

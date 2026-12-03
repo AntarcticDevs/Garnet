@@ -320,6 +320,28 @@ class Database:
             PRIMARY KEY (guild_id, user_id)
         )
         """,
+        """
+        CREATE TABLE IF NOT EXISTS dm_consents (
+            guild_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (guild_id, user_id)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS dm_audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            guild_id TEXT NOT NULL,
+            actor_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            recipient_id TEXT,
+            recipient_count INTEGER NOT NULL,
+            delivered_count INTEGER NOT NULL DEFAULT 0,
+            failed_count INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'SENDING',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
         "CREATE INDEX IF NOT EXISTS idx_loa_requests_user ON loa_requests (guild_id, user_id)",
         "CREATE INDEX IF NOT EXISTS idx_autoreact_guild ON autoreact_rules (guild_id)",
     )
@@ -417,6 +439,77 @@ class Database:
                 INSERT OR IGNORE INTO guild_rule_embeds (guild_id, position, embed_id)
                 SELECT guild_id, 1, embed_id FROM guild_rules
                 """
+            )
+
+    @classmethod
+    def has_dm_consent(cls, guild_id: str, user_id: str) -> bool:
+        with cls.get_connection() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM dm_consents WHERE guild_id=? AND user_id=?",
+                (guild_id, user_id),
+            ).fetchone()
+        return row is not None
+
+    @classmethod
+    def opted_in_dm_user_ids(cls, guild_id: str) -> set[str]:
+        with cls.get_connection() as connection:
+            rows = connection.execute(
+                "SELECT user_id FROM dm_consents WHERE guild_id=?",
+                (guild_id,),
+            ).fetchall()
+        return {row["user_id"] for row in rows}
+
+    @classmethod
+    def set_dm_consent(cls, guild_id: str, user_id: str, enabled: bool) -> None:
+        with cls.get_connection() as connection:
+            if enabled:
+                connection.execute(
+                    "INSERT OR IGNORE INTO dm_consents (guild_id,user_id) VALUES (?,?)",
+                    (guild_id, user_id),
+                )
+            else:
+                connection.execute(
+                    "DELETE FROM dm_consents WHERE guild_id=? AND user_id=?",
+                    (guild_id, user_id),
+                )
+
+    @classmethod
+    def start_dm_audit(
+        cls,
+        guild_id: str,
+        actor_id: str,
+        action: str,
+        recipient_count: int,
+        recipient_id: str | None = None,
+    ) -> int:
+        with cls.get_connection() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO dm_audit_log
+                    (guild_id,actor_id,action,recipient_id,recipient_count)
+                VALUES (?,?,?,?,?)
+                """,
+                (guild_id, actor_id, action, recipient_id, recipient_count),
+            )
+            return cursor.lastrowid
+
+    @classmethod
+    def complete_dm_audit_attempt(cls, audit_id: int, delivered: bool) -> None:
+        delivered_increment = int(delivered)
+        failed_increment = int(not delivered)
+        with cls.get_connection() as connection:
+            connection.execute(
+                """
+                UPDATE dm_audit_log
+                SET delivered_count=delivered_count+?,
+                    failed_count=failed_count+?,
+                    status=CASE
+                        WHEN delivered_count+failed_count+1 >= recipient_count THEN 'COMPLETED'
+                        ELSE status
+                    END
+                WHERE id=?
+                """,
+                (delivered_increment, failed_increment, audit_id),
             )
 
     @staticmethod

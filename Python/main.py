@@ -31,7 +31,7 @@ def loadConfig():
         sys.exit(1)
 
 def getToken() -> str:
-    token = configManager.get_string("token")
+    token = os.environ.get("GARNET_TOKEN", "").strip() or configManager.get_string("token")
     if token is None:
         print("No token set in config.yml.")
         sys.exit(1)
@@ -42,13 +42,9 @@ loadConfig()
 token = getToken()
 
 botName = configManager.get_bot_name()
-if botName is None:
-    print("No custom name set in config.yml for the bot, using Garnet.")
-    botName = "Garnet"
 
 
 class Garnet(commands.Bot):
-    print("---------------------------------------------------------------------------------------")
     def __init__(self):
         intents = discord.Intents.default()
         intents.members = True
@@ -63,6 +59,7 @@ class Garnet(commands.Bot):
             intents=intents,
             help_command=None
         )
+        print("---------------------------------------------------------------------------------------")
 
     async def setup_hook(self):
         Database.initialize()
@@ -92,6 +89,11 @@ class Garnet(commands.Bot):
 
         for command in synced:
             print(f"   /{command.name}")
+
+    async def on_command_error(self, context, error):
+        if isinstance(error, commands.CommandNotFound):
+            return
+        await super().on_command_error(context, error)
 
     async def on_ready(self):
 

@@ -180,13 +180,24 @@ public class Embeds extends ListenerAdapter implements Command {
         }
 
         String name = event.getOption("name").getAsString();
-        String sql = "INSERT INTO embeds (guild_id, name) VALUES (?, ?)";
+        String findSql = "SELECT id FROM embeds WHERE guild_id = ? AND name = ? ORDER BY id LIMIT 1";
+        String insertSql = "INSERT INTO embeds (guild_id, name) VALUES (?, ?)";
 
         try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, event.getGuild().getId());
-            statement.setString(2, name);
-            statement.executeUpdate();
+             PreparedStatement find = connection.prepareStatement(findSql);
+             PreparedStatement insert = connection.prepareStatement(insertSql)) {
+            find.setString(1, event.getGuild().getId());
+            find.setString(2, name);
+            try (ResultSet result = find.executeQuery()) {
+                if (result.next()) {
+                    event.reply("An embed named `" + name + "` already exists. Delete it before creating another.")
+                            .setEphemeral(true).queue();
+                    return;
+                }
+            }
+            insert.setString(1, event.getGuild().getId());
+            insert.setString(2, name);
+            insert.executeUpdate();
             event.reply("Created embed `" + name + "`!").setEphemeral(true).queue();
         } catch (SQLException exception) {
             Log.error("Embeds.createEmbed failed", exception);
@@ -201,14 +212,25 @@ public class Embeds extends ListenerAdapter implements Command {
         }
 
         String embedName = event.getOption("name").getAsString();
-        String sql = "DELETE FROM embeds WHERE guild_id = ? AND name = ?";
+        String findSql = "SELECT id FROM embeds WHERE guild_id = ? AND name = ? ORDER BY id LIMIT 1";
+        String deleteSql = "DELETE FROM embeds WHERE guild_id = ? AND id = ?";
 
         try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, event.getGuild().getId());
-            statement.setString(2, embedName);
-
-            if (statement.executeUpdate() == 0) {
+             PreparedStatement find = connection.prepareStatement(findSql);
+             PreparedStatement delete = connection.prepareStatement(deleteSql)) {
+            find.setString(1, event.getGuild().getId());
+            find.setString(2, embedName);
+            long id;
+            try (ResultSet result = find.executeQuery()) {
+                if (!result.next()) {
+                    event.reply("No embed named `" + embedName + "` was found.").setEphemeral(true).queue();
+                    return;
+                }
+                id = result.getLong("id");
+            }
+            delete.setString(1, event.getGuild().getId());
+            delete.setLong(2, id);
+            if (delete.executeUpdate() == 0) {
                 event.reply("No embed named `" + embedName + "` was found.").setEphemeral(true).queue();
                 return;
             }

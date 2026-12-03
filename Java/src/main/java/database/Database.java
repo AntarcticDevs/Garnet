@@ -194,6 +194,30 @@ public class Database {
                     """);
 
             statement.execute("""
+                    CREATE TABLE IF NOT EXISTS dm_consents (
+                        guild_id TEXT NOT NULL,
+                        user_id TEXT NOT NULL,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (guild_id, user_id)
+                    )
+                    """);
+
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS dm_audit_log (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        guild_id TEXT NOT NULL,
+                        actor_id TEXT NOT NULL,
+                        action TEXT NOT NULL,
+                        recipient_id TEXT,
+                        recipient_count INTEGER NOT NULL,
+                        delivered_count INTEGER NOT NULL DEFAULT 0,
+                        failed_count INTEGER NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL DEFAULT 'SENDING',
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """);
+
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS ticket_panel_staff_roles (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         panel_id INTEGER NOT NULL,

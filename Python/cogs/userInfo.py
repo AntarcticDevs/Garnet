@@ -32,6 +32,8 @@ class userInfo(commands.Cog):
             joined_ts = int(target.joined_at.timestamp()) if target.joined_at else None
             roles_list = [role.mention for role in reversed(target.roles[1:])]
             roles_str = " ".join(roles_list) if roles_list else "No roles"
+            if len(roles_str) > 1024:
+                roles_str = roles_str[:1021].rsplit(" ", 1)[0] + "…"
 
             embed.add_field(name="Joined Server:", value=f"<t:{joined_ts}:F>" if joined_ts else "Unknown", inline=False)
             embed.add_field(name="Roles:", value=roles_str, inline=False)

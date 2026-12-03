@@ -1,14 +1,15 @@
 package commands;
 
-import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.InteractionHook;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import net.dv8tion.jda.api.interactions.commands.DefaultMemberPermissions;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+import net.dv8tion.jda.api.entities.User;
+import utils.Log;
 
 public class Activity extends ListenerAdapter implements Command {
 
@@ -29,8 +30,7 @@ public class Activity extends ListenerAdapter implements Command {
                                                 .setMaxLength(128),
                                         new OptionData(OptionType.STRING, "url", "Twitch or YouTube URL for streaming",
                                                 false)),
-                        new SubcommandData("reset", "Remove the bot's activity"))
-                .setDefaultPermissions(DefaultMemberPermissions.enabledFor(Permission.ADMINISTRATOR));
+                        new SubcommandData("reset", "Remove the bot's activity")                        );
     }
 
     @Override
@@ -46,13 +46,30 @@ public class Activity extends ListenerAdapter implements Command {
             return;
         }
 
-        if (event.getMember() == null || !event.getMember().hasPermission(Permission.ADMINISTRATOR)) {
-            event.reply("You need the Administrator permission to change the bot's activity.")
-                    .setEphemeral(true)
-                    .queue();
-            return;
-        }
+        event.deferReply(true).queue(hook -> event.getJDA().retrieveApplicationInfo().queue(
+                application -> {
+                    User owner = application.getOwner();
+                    if (owner == null && application.getTeam() != null) {
+                        owner = application.getTeam().getOwner().getUser();
+                    }
+                    if (owner == null) {
+                        hook.editOriginal("Couldn't determine the bot owner's account, so the activity was not changed.")
+                                .queue();
+                        return;
+                    }
+                    if (!event.getUser().getId().equals(owner.getId())) {
+                        hook.editOriginal("Only the bot owner can change the bot's global activity.").queue();
+                        return;
+                    }
+                    applyActivity(event, hook);
+                },
+                error -> {
+                    Log.error("Activity.onSlashCommandInteraction couldn't retrieve application owner", error);
+                    hook.editOriginal("Couldn't verify the bot owner. The activity was not changed.").queue();
+                }));
+    }
 
+    private static void applyActivity(SlashCommandInteractionEvent event, InteractionHook hook) {
         if ("set".equals(event.getSubcommandName())) {
             String type = event.getOption("type").getAsString();
             String text = event.getOption("text").getAsString();
@@ -62,17 +79,13 @@ public class Activity extends ListenerAdapter implements Command {
                     event.getGuild(),
                     event.getUser().getId());
 
-            event.reply(error == null ? "Activity updated successfully!" : error)
-                    .setEphemeral(true)
-                    .queue();
+            hook.editOriginal(error == null ? "Activity updated successfully!" : error).queue();
             return;
         }
 
         if ("reset".equals(event.getSubcommandName())) {
             ActivityManager.get().reset();
-            event.reply("Activity reset successfully!")
-                    .setEphemeral(true)
-                    .queue();
+            hook.editOriginal("Activity reset successfully!").queue();
         }
     }
 }
