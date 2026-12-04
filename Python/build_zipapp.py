@@ -8,11 +8,14 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-OUTPUT = ROOT / "main.pyz"
-EXCLUDED = {"__pycache__", "tests", "main.pyz", "build_zipapp.py"}
+OUTPUT_DIR = ROOT / "dist"
+OUTPUT = OUTPUT_DIR / "main.pyz"
+EXCLUDED = {"__pycache__", "tests", "dist", "main.pyz", "build_zipapp.py"}
 
 
 def build() -> None:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
     with tempfile.TemporaryDirectory(prefix="garnet-zipapp-") as temporary_directory:
         source = Path(temporary_directory) / "app"
         shutil.copytree(

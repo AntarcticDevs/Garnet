@@ -7,6 +7,7 @@ config.yml.tmp
 __pycache__/
 *.pyc
 .venv/
+Python/dist/
 
 # Runtime data
 data/
